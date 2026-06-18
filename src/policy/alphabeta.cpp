@@ -69,7 +69,12 @@ int AlphaBeta::eval_ctx(
 
         // [ Hackathon ]
         // search the child one level deeper
-        int child = eval_ctx(next, depth-1, -beta, -alpha, history, ply+1, ctx, p);
+        int child;
+        if (same) {
+            child = eval_ctx(next, depth-1, alpha, beta, history, ply+1, ctx, p);
+        } else {
+            child = eval_ctx(next, depth-1, -beta, -alpha, history, ply+1, ctx, p);
+        }
 
         // [ Hackathon ]
         // convert raw to the current player's perspective.
@@ -135,7 +140,12 @@ SearchResult AlphaBeta::search(
 
         bool same = next->same_player_as_parent();
 
-        int child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
+        int child;
+        if (same) {
+            child = eval_ctx(next, depth-1, alpha, beta, history, 1, ctx, p);
+        } else {
+            child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
+        }
 
         int score;
         if (same) score = child;
