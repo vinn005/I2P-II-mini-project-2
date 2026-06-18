@@ -158,7 +158,7 @@ SearchResult AlphaBeta::search(
             best_score = score;
 
             // update alpha if current score is better than previous alpha
-            alpha = best_score;
+            if (best_score > alpha) alpha = best_score;
 
             result.best_move = action;
             result.pv = {action};
