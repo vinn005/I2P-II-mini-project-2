@@ -1,0 +1,284 @@
+#include <utility>
+#include "114062161_state.hpp"
+#include "114062161_quiescence.hpp"
+
+/*============================================================
+ * Quiescence — eval_ctx ==> Using the exact same PVS' eval_ctx 
+ *
+ * Negamax with pruning. Caller manages memory.
+ *============================================================*/
+int Quiescence::eval_ctx(
+    State *state,
+    int depth,
+    int alpha, int beta,
+    GameHistory& history,
+    int ply,
+    SearchContext& ctx,
+    const QSParams& p
+){
+    ctx.nodes++;
+    if(ply > ctx.seldepth){
+        ctx.seldepth = ply;
+    }
+    if(ctx.stop){
+        return 0;
+    }
+
+    /* === Lazy move generation (sets game_state) === */
+    if(state->legal_actions.empty() && state->game_state == UNKNOWN){
+        state->get_legal_actions();
+    }
+
+    /* === Terminal / leaf checks === */
+
+    // return the score for a winning terminal state
+    // Hint: prefer faster wins by using ply.
+    if (state->game_state == WIN) {
+        return P_MAX - ply;
+    }
+    
+    if(state->game_state == DRAW){
+        return 0;
+    }
+
+    /* === Repetition check (game-specific) === */
+    int rep_score;
+    if(state->check_repetition(history, rep_score)){
+        return rep_score;
+    }
+    history.push(state->hash());
+
+    // Use quiescence_search instead of normal evaluate()
+    if(depth <= 0){
+        int score = quiescence_search(state, alpha, beta, history, ply, ctx, p);
+        history.pop(state->hash());
+        return score;
+    }
+
+    /* === PVS Negamax loop === */
+    int best_score = M_MAX;
+    bool first_move = true; 
+
+    for(auto& action : state->legal_actions){
+        // create the child state after applying action
+        State *next = state->next_state(action);
+
+        bool same = next->same_player_as_parent();
+
+        int child;
+        if (first_move) {
+            if (same) child = eval_ctx(next, depth-1, alpha, beta, history, ply+1, ctx, p);
+            
+            else child = eval_ctx(next, depth-1, -beta, -alpha, history, ply+1, ctx, p);
+            
+            first_move = false;
+        }
+
+        else {
+            if (same) child = eval_ctx(next, depth-1, alpha, alpha+1, history, ply+1, ctx, p);
+            
+            else child = eval_ctx(next, depth-1, -(alpha+1), -alpha, history, ply+1, ctx, p);
+
+            int temp_score = same ? child : -child;
+
+            if (temp_score > alpha && temp_score < beta) {
+                if (same) child = eval_ctx(next, depth-1, alpha, beta, history, ply+1, ctx, p);
+                
+                else child = eval_ctx(next, depth-1, -beta, -alpha, history, ply+1, ctx, p);
+            }
+        }
+
+        int score = same ? child : -child;
+
+        delete next;
+
+        // [ Hackathon ]
+        // update best_score if this child is better.
+        if (score > best_score) best_score = score;
+
+        // update alpha if current score is better than previous alpha
+        if (score > alpha) alpha = score;
+
+        // Pruning : if alpha >= beta, of course we want to choose that alpha,
+        // but opponent won't ever choose that new alpha since it's bigger than beta
+        if (alpha >= beta) break;
+    }
+
+    history.pop(state->hash());
+    return best_score;
+}
+
+/*============================================================
+ * Quiescence — quiescence_search ==> The real implementation of quiescence algorithm
+ *============================================================*/
+int Quiescence::quiescence_search(
+    State *state,
+    int alpha, int beta,
+    GameHistory& history,
+    int ply,
+    SearchContext& ctx,
+    const QSParams& p
+){
+    ctx.nodes++;
+    if (ply > ctx.seldepth) ctx.seldepth = ply;
+    if (ctx.stop) return 0;
+
+    /* === Terminal / leaf checks === */
+
+    // return the score for a winning terminal state
+    // Hint: prefer faster wins by using ply.
+    if (state->game_state == WIN) return P_MAX - ply;
+    
+    if (state->game_state == DRAW) return 0;
+
+    
+    int stand_pat = state->evaluate(p.use_kp_eval, p.use_eval_mobility, &history);
+    
+    if (ply >= 99) return stand_pat;
+    
+    if (stand_pat >= beta) return beta;
+
+    int best_score = stand_pat;
+
+    if (stand_pat > alpha) alpha = stand_pat;
+
+    /* === Lazy move generation (sets game_state) === */
+    if(state->legal_actions.empty() && state->game_state == UNKNOWN){
+        state->get_legal_actions();
+    }
+
+    for (auto& action : state->legal_actions) {
+        if (state->piece_at(1-state->player, action.second.first, action.second.second) == 0) continue;
+
+        State *next = state->next_state(action);
+        
+        bool same = next->same_player_as_parent();
+
+        int child;
+        if (same) {
+            child = quiescence_search(next, alpha, beta, history, ply+1, ctx, p);
+        }
+        else {
+            child = quiescence_search(next, -beta, -alpha, history, ply+1, ctx, p);
+        }
+
+        int score = same ? child: -child;
+        delete next;
+
+        if (score > best_score) best_score = score;
+        
+        if (score > alpha) alpha = score;
+        
+        if (alpha >= beta) break;
+    }
+    return best_score;
+}
+
+/*============================================================
+ * Quiescence — search ==> Using the exact same PVS' search
+ *
+ * Iterate legal moves, call eval_ctx, return SearchResult.
+ *============================================================*/
+SearchResult Quiescence::search(
+    State *state,
+    int depth,
+    GameHistory& history,
+    SearchContext& ctx
+){
+    ctx.reset();
+    QSParams p = QSParams::from_map(ctx.params);
+    SearchResult result;
+    result.depth = depth;
+
+    if(!state->legal_actions.size()){
+        state->get_legal_actions();
+    }
+
+    int best_score = M_MAX - 10;
+
+    int alpha = M_MAX;
+    int beta = P_MAX;
+
+    int move_index = 0;
+    int total_moves = (int)state->legal_actions.size();
+
+    bool first_move = true;
+
+
+    for(auto& action : state->legal_actions){
+        /* search this move starting from the root */
+        State *next = state->next_state(action);
+
+        bool same = next->same_player_as_parent();
+
+        int child;
+        if (first_move) {
+            if (same) child = eval_ctx(next, depth-1, alpha, beta, history, 1, ctx, p);
+            
+            else child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
+
+            first_move = false;
+        }
+
+        else {
+            if (same) child = eval_ctx(next, depth-1, alpha, alpha+1, history, 1, ctx, p);
+            
+            else child = eval_ctx(next, depth-1, -(alpha+1), -alpha, history, 1, ctx, p);
+
+            int temp_score = same ? child : -child;
+
+            if (temp_score > alpha && temp_score < beta) {
+                if (same) child = eval_ctx(next, depth-1, alpha, beta, history, 1, ctx, p);
+            
+                else child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
+            }
+        }
+
+        int score = same ? child: -child;
+
+        delete next;
+
+        if(score > best_score){
+            // keep this move if it is the best so far
+            best_score = score;
+
+            // update alpha if current score is better than previous alpha
+            if (best_score > alpha) alpha = best_score;
+
+            result.best_move = action;
+            result.pv = {action};
+
+            if(p.report_partial && ctx.on_root_update){
+                ctx.on_root_update({result.best_move, best_score, depth, move_index + 1, total_moves});
+            }
+        }  
+        move_index++;
+    }
+
+    // [ Hackathon ]
+    // update result and return
+        result.score = best_score;
+        result.nodes = ctx.nodes;
+        result.seldepth = ctx.seldepth;
+        return result;
+} 
+
+
+/*============================================================
+ * Quiescence — default_params / param_defs
+ *============================================================*/
+ParamMap Quiescence::default_params(){
+    return {
+        {"UseKPEval", "true"},
+        {"UseEvalMobility", "true"},
+        {"ReportPartial", "true"},
+    };
+}
+
+std::vector<ParamDef> Quiescence::param_defs(){
+    return {
+        {"UseKPEval", ParamDef::CHECK, "true"},
+        {"UseEvalMobility", ParamDef::CHECK, "true"},
+        {"ReportPartial", ParamDef::CHECK, "true"},
+    };
+}
