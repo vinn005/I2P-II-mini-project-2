@@ -23,8 +23,7 @@ static const int simple_material[7] = {0, 2, 6, 7, 8, 20, 100};
 // Piece-Square Tables (white perspective, mirror for black)
 static const int pst[6][BOARD_H][BOARD_W] = {
     // Pawn
-    {{ 0,  0,  0,  0,  0}, {50, 50, 50, 50, 50}, { 10,  15, 20,  15,  10}, 
-    // change the value up here ↑↑↑↑  to make the AI be more ambisious to promote the pawn
+    {{ 0,  0,  0,  0,  0}, {15, 15, 15, 15, 15}, { 4,  6, 10,  6,  4}, 
      { 2,  4,  6,  4,  2}, { 0,  2,  2,  2,  0}, { 0,  0,  0,  0,  0}},
     // Rook
     {{ 2,  2,  2,  2,  2}, { 4,  4,  4,  4,  4}, { 0,  0,  2,  0,  0},
@@ -109,7 +108,8 @@ int State::evaluate(
                 
                 int self_pst = 0;
                 if ((int)self_board[i][j] != 0) {
-                    self_pst = pst[(int)self_board[i][j]-1][i][j]; /* PST */
+                    if (this->player == 0) self_pst = pst[(int)self_board[i][j]-1][i][j]; /* PST */
+                    else self_pst = pst[(int)self_board[i][j]-1][BOARD_H-1-i][j]; // ensure symmetry
                 }
 
                 int self_tropism = 0;
@@ -125,7 +125,8 @@ int State::evaluate(
                 
                 int oppn_pst = 0;
                 if ((int)oppn_board[i][j] != 0) {
-                    oppn_pst = pst[(int)oppn_board[i][j]-1][BOARD_H-1-i][j]; /* PST*/
+                    if (this->player == 0) oppn_pst = pst[(int)oppn_board[i][j]-1][BOARD_H-1-i][j]; /* PST*/
+                    else oppn_pst = pst[(int)oppn_board[i][j]-1][i][j]; // ensure symmetry
                 }
   
                 int oppn_tropism = 0;
