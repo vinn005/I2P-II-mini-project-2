@@ -34,7 +34,7 @@ int Submission::eval_ctx(
     // It will improve the performance of PVS & QS loop because PVS always assume that
     // the first move is the best move
     /* === MVV-LVA Move Ordering ===*/
-    std::sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
+    std::stable_sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
         int attacker_A = state->piece_at(state->player, a.first.first, a.first.second);
         int victim_A = state->piece_at(1-state->player, a.second.first, a.second.second);
         int score_A = (victim_A>0) ? (victim_A*10) - attacker_A: 0;
@@ -169,7 +169,7 @@ int Submission::quiescence_search(
     // It will improve the performance of PVS & QS loop because PVS always assume that
     // the first move is the best move
     /* === MVV-LVA Move Ordering ===*/
-    std::sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
+    std::stable_sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
         int attacker_A = state->piece_at(state->player, a.first.first, a.first.second);
         int victim_A = state->piece_at(1-state->player, a.second.first, a.second.second);
         int score_A = (victim_A>0) ? (victim_A*10) - attacker_A: 0;
@@ -223,18 +223,17 @@ SearchResult Submission::search(
 ){
     ctx.reset();
     SubmissionParams p = SubmissionParams::from_map(ctx.params);
-    SearchResult result;
-    result.depth = depth;
 
-    if(!state->legal_actions.size()){
-        state->get_legal_actions();
-    }
-    
+    SearchResult best_result;
+    best_result.depth = depth;
+
+    if (!state->legal_actions.size()) state->get_legal_actions();
+
     // Change the order of legal_actions according to (Most Valuable Victim - Least Valuable Attacker)
     // It will improve the performance of PVS & QS loop because PVS always assume that
     // the first move is the best move
     /* === MVV-LVA Move Ordering ===*/
-    std::sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
+    std::stable_sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
         int attacker_A = state->piece_at(state->player, a.first.first, a.first.second);
         int victim_A = state->piece_at(1-state->player, a.second.first, a.second.second);
         int score_A = (victim_A>0) ? (victim_A*10) - attacker_A: 0;
@@ -247,74 +246,94 @@ SearchResult Submission::search(
 
         return score_A > score_B;
     });
+    
+    // We will store result of each depth on temp_result and update if it's better than the previous result
+    for (int d=1; d<=depth; d++) {
+        // in case we've run out of time but haven't finish go through all the depth
+        SearchResult temp_result;
+        temp_result.depth = d;
 
-    int best_score = M_MAX - 10;
-
-    int alpha = M_MAX;
-    int beta = P_MAX;
-
-    int move_index = 0;
-    int total_moves = (int)state->legal_actions.size();
-
-    bool first_move = true;
-
-
-    for(auto& action : state->legal_actions){
-        /* search this move starting from the root */
-        State *next = state->next_state(action);
-
-        bool same = next->same_player_as_parent();
-
-        int child;
-        if (first_move) {
-            if (same) child = eval_ctx(next, depth-1, alpha, beta, history, 1, ctx, p);
-            
-            else child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
-
-            first_move = false;
+        if (d>1 && best_result.pv.size() > 0) {
+            auto it = std::find(state->legal_actions.begin(), state->legal_actions.end(), best_result.best_move);
+            if (it != state->legal_actions.end()) std::rotate(state->legal_actions.begin(), it, it+1);
         }
 
-        else {
-            if (same) child = eval_ctx(next, depth-1, alpha, alpha+1, history, 1, ctx, p);
-            
-            else child = eval_ctx(next, depth-1, -(alpha+1), -alpha, history, 1, ctx, p);
 
-            int temp_score = same ? child : -child;
+        // The rest are the same
 
-            if (temp_score > alpha && temp_score < beta) {
-                if (same) child = eval_ctx(next, depth-1, alpha, beta, history, 1, ctx, p);
-            
-                else child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
+        int best_score = M_MAX - 10;
+        
+        int alpha = M_MAX;
+        int beta = P_MAX;
+
+        int move_index = 0;
+        int total_moves = (int)state->legal_actions.size();
+
+        bool first_move = true;
+
+        for(auto& action : state->legal_actions){
+            /* search this move starting from the root */
+            State *next = state->next_state(action);
+
+            bool same = next->same_player_as_parent();
+
+            int child;
+            if (first_move) {
+                if (same) child = eval_ctx(next, d-1, alpha, beta, history, 1, ctx, p);
+                
+                else child = eval_ctx(next, d-1, -beta, -alpha, history, 1, ctx, p);
+
+                first_move = false;
             }
+
+            else {
+                if (same) child = eval_ctx(next, d-1, alpha, alpha+1, history, 1, ctx, p);
+                
+                else child = eval_ctx(next, d-1, -(alpha+1), -alpha, history, 1, ctx, p);
+
+                int temp_score = same ? child : -child;
+
+                if (temp_score > alpha && temp_score < beta) {
+                    if (same) child = eval_ctx(next, d-1, alpha, beta, history, 1, ctx, p);
+                
+                    else child = eval_ctx(next, d-1, -beta, -alpha, history, 1, ctx, p);
+                }
+            }
+
+            int score = same ? child: -child;
+
+            delete next;
+
+            if (ctx.stop) break;
+
+            if(score > best_score){
+                // keep this move if it is the best so far
+                best_score = score;
+
+                // update alpha if current score is better than previous alpha
+                if (best_score > alpha) alpha = best_score;
+
+                temp_result.best_move = action;
+                temp_result.pv = {action};
+                temp_result.score = best_score;
+
+                if(p.report_partial && ctx.on_root_update){
+                    ctx.on_root_update({temp_result.best_move, best_score, d, move_index + 1, total_moves});
+                }
+            }  
+            move_index++;
         }
 
-        int score = same ? child: -child;
+        if (ctx.stop) break;
 
-        delete next;
-
-        if(score > best_score){
-            // keep this move if it is the best so far
-            best_score = score;
-
-            // update alpha if current score is better than previous alpha
-            if (best_score > alpha) alpha = best_score;
-
-            result.best_move = action;
-            result.pv = {action};
-
-            if(p.report_partial && ctx.on_root_update){
-                ctx.on_root_update({result.best_move, best_score, depth, move_index + 1, total_moves});
-            }
-        }  
-        move_index++;
-    }
+        best_result = temp_result;
+    }    
 
     // [ Hackathon ]
     // update result and return
-        result.score = best_score;
-        result.nodes = ctx.nodes;
-        result.seldepth = ctx.seldepth;
-        return result;
+        best_result.nodes = ctx.nodes;
+        best_result.seldepth = ctx.seldepth;
+        return best_result;
 } 
 
 
