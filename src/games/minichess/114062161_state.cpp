@@ -23,7 +23,8 @@ static const int simple_material[7] = {0, 2, 6, 7, 8, 20, 100};
 // Piece-Square Tables (white perspective, mirror for black)
 static const int pst[6][BOARD_H][BOARD_W] = {
     // Pawn
-    {{ 0,  0,  0,  0,  0}, {15, 15, 15, 15, 15}, { 4,  6, 10,  6,  4},
+    {{ 0,  0,  0,  0,  0}, {50, 50, 50, 50, 50}, { 10,  15, 20,  15,  10}, 
+    // change the value up here ↑↑↑↑  to make the AI be more ambisious to promote the pawn
      { 2,  4,  6,  4,  2}, { 0,  2,  2,  2,  0}, { 0,  0,  0,  0,  0}},
     // Rook
     {{ 2,  2,  2,  2,  2}, { 4,  4,  4,  4,  4}, { 0,  0,  2,  0,  0},
@@ -157,22 +158,19 @@ int State::evaluate(
     int bonus = 0;
 
     /* === Mobility bonus === */
-    if(use_mobility){
+    if (use_mobility){
         // [ Hackathon TODO 1-5 ]
         // you can calculate mobility by legal actions size
         /* self.legal_actions */
         if (this->legal_actions.empty()) this->get_legal_actions();
-        
-        /* clone state for oppn legal_actions*/
-        State oppn_state(this->board, 1 - this->player);
-        oppn_state.get_legal_actions(); 
-        
+                
+        // Optimization: don't calculate oppn_mobility since it requires to duplicate oppn_state
+        // again and again on every call of the evaluation, which makes the AI works much slower
+       
         /* get mobilities */
         int self_mobility = legal_actions.size();
-        int oppn_mobility = oppn_state.legal_actions.size();
         
-        // bonus += 2 * (self_mobility - oppn_mobility);
-        bonus += 2*(self_mobility-oppn_mobility);
+        bonus += self_mobility;
     }
 
     return self_score - oppn_score + bonus;
