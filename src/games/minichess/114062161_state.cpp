@@ -5,7 +5,7 @@
 
 #include "./114062161_state.hpp"
 #include "config.hpp"
-#include "../../policy/game_history.hpp"
+#include "../../policy/114062161_game_history.hpp"
 
 
 /*============================================================

@@ -12,7 +12,7 @@
 #include <functional>
 #include <vector>
 #include "search_types.hpp"
-#include "game_history.hpp"
+#include "114062161_game_history.hpp"
 #include "114062161_minimax.hpp"
 #include "random.hpp"
 #include "114062161_alphabeta.hpp"

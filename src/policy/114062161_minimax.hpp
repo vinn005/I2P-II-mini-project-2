@@ -1,6 +1,6 @@
 #pragma once
 #include "search_types.hpp"
-#include "game_history.hpp"
+#include "114062161_game_history.hpp"
 
 struct MMParams {
     bool use_kp_eval = true;

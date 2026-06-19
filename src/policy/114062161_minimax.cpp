@@ -73,13 +73,7 @@ int MiniMax::eval_ctx(
 
         // [Hackathon TODO 3-4]
         // convert raw to the current player's perspective.
-        int score;
-        if (same) {
-            score = child;
-        }
-        else {
-            score = -child;
-        }
+        int score = same ? child: -child;
 
         delete next;
 
@@ -127,9 +121,7 @@ SearchResult MiniMax::search(
 
         int child = eval_ctx(next, depth-1, history, 1, ctx, p);
 
-        int score;
-        if (same) score = child;
-        else score = -child;
+        int score = same ? child : -child;
         delete next;
 
         if(score > best_score){

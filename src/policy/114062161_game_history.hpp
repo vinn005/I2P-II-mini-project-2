@@ -14,7 +14,10 @@ struct GameHistory {
 
     void push(uint64_t hash) { hashes.push_back(hash); }
 
-    void pop(uint64_t hash) { if (!hashes.empty()) hashes.pop_back(); }
+    void pop(uint64_t hash) { 
+        (void)hash;
+        if (!hashes.empty()) hashes.pop_back();
+    }
 
     int count(uint64_t hash) const {
         int c = 0;

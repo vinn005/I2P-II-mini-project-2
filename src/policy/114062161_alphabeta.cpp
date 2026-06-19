@@ -78,14 +78,7 @@ int AlphaBeta::eval_ctx(
 
         // [ Hackathon ]
         // convert raw to the current player's perspective.
-        int score;
-        if (same) {
-            score = child;
-        }
-        else {
-            score = -child;
-        }
-
+        int score = same ? child: -child;
         delete next;
 
         // [ Hackathon ]
@@ -147,9 +140,7 @@ SearchResult AlphaBeta::search(
             child = eval_ctx(next, depth-1, -beta, -alpha, history, 1, ctx, p);
         }
 
-        int score;
-        if (same) score = child;
-        else score = -child;
+        int score = same ? child: -child;
         delete next;
 
         if(score > best_score){
