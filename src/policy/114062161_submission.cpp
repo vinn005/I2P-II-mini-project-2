@@ -1,4 +1,5 @@
 #include <utility>
+#include <algorithm>
 #include "114062161_state.hpp"
 #include "114062161_submission.hpp"
 
@@ -28,6 +29,24 @@ int Submission::eval_ctx(
     if(state->legal_actions.empty() && state->game_state == UNKNOWN){
         state->get_legal_actions();
     }
+
+    // Change the order of legal_actions according to (Most Valuable Victim - Least Valuable Attacker)
+    // It will improve the performance of PVS & QS loop because PVS always assume that
+    // the first move is the best move
+    /* === MVV-LVA Move Ordering ===*/
+    std::sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
+        int attacker_A = state->piece_at(state->player, a.first.first, a.first.second);
+        int victim_A = state->piece_at(1-state->player, a.second.first, a.second.second);
+        int score_A = (victim_A>0) ? (victim_A*10) - attacker_A: 0;
+        // We need to do *10 so taht any capture moves will be better than any non-capture moves
+
+        int attacker_B = state->piece_at(state->player, b.first.first, b.first.second);
+        int victim_B = state->piece_at(1-state->player, b.second.first, b.second.second);
+        int score_B = (victim_B>0) ? (victim_B*10) - attacker_B: 0;
+        // We need to do *10 so taht any capture moves will be better than any non-capture moves
+
+        return score_A > score_B;
+    });
 
     /* === Terminal / leaf checks === */
 
@@ -131,7 +150,6 @@ int Submission::quiescence_search(
     
     if (state->game_state == DRAW) return 0;
 
-    
     int stand_pat = state->evaluate(p.use_kp_eval, p.use_eval_mobility, &history);
     
     if (ply >= 99) return stand_pat;
@@ -146,6 +164,24 @@ int Submission::quiescence_search(
     if(state->legal_actions.empty() && state->game_state == UNKNOWN){
         state->get_legal_actions();
     }
+
+    // Change the order of legal_actions according to (Most Valuable Victim - Least Valuable Attacker)
+    // It will improve the performance of PVS & QS loop because PVS always assume that
+    // the first move is the best move
+    /* === MVV-LVA Move Ordering ===*/
+    std::sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
+        int attacker_A = state->piece_at(state->player, a.first.first, a.first.second);
+        int victim_A = state->piece_at(1-state->player, a.second.first, a.second.second);
+        int score_A = (victim_A>0) ? (victim_A*10) - attacker_A: 0;
+        // We need to do *10 so taht any capture moves will be better than any non-capture moves
+
+        int attacker_B = state->piece_at(state->player, b.first.first, b.first.second);
+        int victim_B = state->piece_at(1-state->player, b.second.first, b.second.second);
+        int score_B = (victim_B>0) ? (victim_B*10) - attacker_B: 0;
+        // We need to do *10 so taht any capture moves will be better than any non-capture moves
+
+        return score_A > score_B;
+    });
 
     for (auto& action : state->legal_actions) {
         if (state->piece_at(1-state->player, action.second.first, action.second.second) == 0) continue;
@@ -193,6 +229,24 @@ SearchResult Submission::search(
     if(!state->legal_actions.size()){
         state->get_legal_actions();
     }
+    
+    // Change the order of legal_actions according to (Most Valuable Victim - Least Valuable Attacker)
+    // It will improve the performance of PVS & QS loop because PVS always assume that
+    // the first move is the best move
+    /* === MVV-LVA Move Ordering ===*/
+    std::sort(state->legal_actions.begin(), state->legal_actions.end(), [&state](const Move& a, const Move& b) {
+        int attacker_A = state->piece_at(state->player, a.first.first, a.first.second);
+        int victim_A = state->piece_at(1-state->player, a.second.first, a.second.second);
+        int score_A = (victim_A>0) ? (victim_A*10) - attacker_A: 0;
+        // We need to do *10 so taht any capture moves will be better than any non-capture moves
+
+        int attacker_B = state->piece_at(state->player, b.first.first, b.first.second);
+        int victim_B = state->piece_at(1-state->player, b.second.first, b.second.second);
+        int score_B = (victim_B>0) ? (victim_B*10) - attacker_B: 0;
+        // We need to do *10 so taht any capture moves will be better than any non-capture moves
+
+        return score_A > score_B;
+    });
 
     int best_score = M_MAX - 10;
 
